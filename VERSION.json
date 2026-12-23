@@ -1,8 +1,8 @@
 {
   "worker_type": "FILES",
-  "version": "1.54.3",
-  "source_hash": "c14e5a2101c60421e06d409bd0f352967a05322041b1d89a769022f277034919",
-  "published_at": "2026-11-04_00-49-38-540",
-  "dashboard_commit": "e316b2e6c3253a69afa00ba455b8a0a027bccc1d",
+  "version": "1.54.5",
+  "source_hash": "d4d42f052613de88514c35b739c24e0bb6e02194085d8c955b7a68f62a791ab3",
+  "published_at": "2026-12-24_00-39-36-694",
+  "dashboard_commit": "0c223e10ebbaab78a3d501793e8ec6256e5b40cb",
   "hash_method": "SHA-256 de la liste triée « chemin, SHA-256 du contenu » des fichiers du paquet"
 }

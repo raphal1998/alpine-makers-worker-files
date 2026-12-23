@@ -544,7 +544,9 @@ def dashboard(agent, params):
             "ram": _memory(snapshot), "disk": _guard(_disk, agent, snapshot), "storage": _guard(_storage_view, agent),
             "gpus": _gpus(snapshot), "cuda_version": _text(snapshot.get("cuda_version"), 30),
             "driver_version": _text(snapshot.get("driver_version"), 30),
-            "cpu": {"name": _text(cpu.get("name"), 80), "cores": _int(cpu.get("cores"), 1, 4096)},
+            "cpu": {"name": _text(cpu.get("name"), 80), "cores": _int(cpu.get("cores"), 1, 4096),
+                    "physical_cores": _int(cpu.get("physical_cores"), 0, 4096),
+                    "logical_cores": _int(cpu.get("logical_cores"), 0, 4096)},
             "components": rows, "models": models, "ai_accounts": _guard(_ai_view, agent, force),
             "fire_watch": _guard(_fire_watch, agent), "inventory_known": bool(snapshot.get("tools") or snapshot.get("gpus")),
             "resources": _guard(_resources, agent)}

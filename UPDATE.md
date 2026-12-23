@@ -1,5 +1,21 @@
 # Historique des mises à jour
 
+## Version 1.54.4 — 2026-11-08
+
+**Worker : nom réel du processeur et distinction cœurs / threads**
+
+### Ajouté
+- Sous Windows, le Worker lit désormais le nom commercial du processeur depuis le système, comme le Gestionnaire des tâches, et ajoute le nombre de cœurs physiques et de threads logiques.
+
+### Modifié
+- Les limites de calcul conservent leur comportement : elles utilisent toujours le nombre de threads logiques. Les anciens Workers restent compatibles et affichent leur information disponible.
+
+### Corrigé
+- Certains processeurs Intel étaient affichés sous leur identifiant matériel brut (« Intel Family … GenuineIntel ») et les threads logiques étaient appelés à tort « cœurs ».
+
+### Technique
+- Empreinte du paquet publié : `d4d42f052613de88…` (dossier du paquet).
+
 ## Version 1.54.3 — 2026-11-04
 
 **Arrêter le Worker ferme vraiment tout : plus aucun programme orphelin (Windows)**

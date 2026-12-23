@@ -48,6 +48,14 @@ else:
     from alpine_tools import registry as alpine_registry
 
 
+# Composants retirés du catalogue : désinstallation seulement. Le message vient de la fiche (clé
+# « retired_note ») ; RETIRED_MESSAGE ne sert plus que de repli pour une fiche sans note. Avant
+# l'agent 1.54.5 ce texte, propre à OrcaSlicer, s'affichait pour n'importe quel composant retiré.
+RETIRED_MESSAGE = ("Ce composant est retiré du catalogue : il ne s'installe, ne se répare et ne se met plus à jour. "
+                   "Seule la désinstallation reste possible.")
+ORCA_RETIRED_NOTE = "OrcaSlicer n'est plus utilisé par Alpine Model Studio : désinstalle-le pour libérer l'espace."
+GUARD_OBICO_RETIRED_NOTE = ("Le modèle Obico n'est plus utilisé : la vision classique d'Alpine Guard surveille seule. "
+                            "Désinstalle-le pour libérer environ 420 Mo, poids AGPL-3.0 compris.")
 CATALOG = {
     "comfyui": {
         "kind": "git",
@@ -61,8 +69,8 @@ CATALOG = {
     },
     # Retirés (agent 1.54.2) : OrcaSlicer et son pont ne sont plus utilisés par Alpine Model Studio. Connus uniquement
     # pour la désinstallation (libérer l'espace) ; install / update / repair refusés (voir RETIRED_MESSAGE).
-    "orca": {"kind": "orca-portable", "retired": True},
-    "orca-bridge": {"kind": "dashboard-file", "retired": True},
+    "orca": {"kind": "orca-portable", "retired": True, "retired_note": ORCA_RETIRED_NOTE},
+    "orca-bridge": {"kind": "dashboard-file", "retired": True, "retired_note": ORCA_RETIRED_NOTE},
     # Trancheur Alpine Model Engine (agent 1.54.2, docs/MODEL_ENGINE_ARCHITECTURE.md) : le code (model_engine/ et
     # runners/alpine-slicer.py) arrive avec le paquet Worker ; Python isolé avec numpy et Pillow épinglés (mêmes roues
     # que les Alpine Tools). CPU seulement, aucun programme ni profil tiers, aucun processus résident.
@@ -115,7 +123,10 @@ CATALOG = {
     # Module facultatif « modèle Obico » d'Alpine Guard : son propre Python isolé (vision + ONNX Runtime CPU) et le
     # détecteur d'échecs d'Obico (AGPL-3.0) téléchargé à l'adresse publiée par Obico, vérifié par taille et SHA-256
     # publiés par Obico (ml_api/model/model-weights.onnx.url et .sha256, commit 6f938964). Jamais le modèle PrintGuard.
-    "guard-obico": {"kind": "python-venv", "requires": "guard-engine",
+    # Retiré (agent 1.54.5) : la vision classique d'Alpine Guard décide seule (rules.fuse prend un maximum
+    # pondéré et saute le signal « model » tant que use_model est faux, ce qui est le défaut). Connu uniquement
+    # pour la désinstallation, qui retire aussi les poids AGPL-3.0 (branche dédiée dans _manage).
+    "guard-obico": {"retired": True, "retired_note": GUARD_OBICO_RETIRED_NOTE, "kind": "python-venv", "requires": "guard-engine",
                     "packages": ("onnxruntime==1.30.0", "numpy==2.5.3", "opencv-python-headless==4.14.0.94",
                                  "flatbuffers==25.12.19", "packaging==26.3", "protobuf==7.36.2"),
                     "license": "Modèle Obico AGPL-3.0 (TheSpaghettiDetective/obico-server) ; ONNX Runtime MIT ; OpenCV "
@@ -153,8 +164,6 @@ for _tool_id in alpine_registry.TOOL_IDS:
     CATALOG[_tool_id] = {"kind": "python-venv", "packages": alpine_registry.PACKAGES_PIP,
                          "license": alpine_registry.LICENSE, "alpine_tool": alpine_registry.PACKAGES[_tool_id]}
 BACKEND_MODULES = ("hunyuan3d-21", "open3d-lab")
-# Composants retirés du catalogue (agent 1.54.2) : désinstallation seulement.
-RETIRED_MESSAGE = "OrcaSlicer n'est plus utilisé par Alpine Model Studio : désinstalle-le pour libérer l'espace."
 # Installed only with the PBR paint model, never for shape-only users.
 HUNYUAN3D_21_PAINT_PACKAGES = ("realesrgan==0.3.0", "basicsr==1.4.2", "pytorch-lightning", "timm", "open3d", "cupy-cuda12x")
 # The dashboard's Hunyuan3D adapter loads the HunyuanDiT tokenizer, which the
@@ -2518,8 +2527,9 @@ def _manage(component, action):
     if is_link(root) or root.resolve().parent != components:
         raise RuntimeError("Le répertoire du composant est un lien ou sort de l’espace Worker.")
     if action != "uninstall" and CATALOG[component].get("retired"):
-        # OrcaSlicer et son pont (agent 1.54.2) : jamais réinstallés, réparés ni mis à jour ; seule la désinstallation reste.
-        raise RuntimeError(RETIRED_MESSAGE)
+        # Composant retiré : jamais réinstallé, réparé ni mis à jour ; seule la désinstallation reste.
+        # Le message est celui de la fiche, sinon le repli générique.
+        raise RuntimeError(str(CATALOG[component].get("retired_note") or RETIRED_MESSAGE))
     if action != "uninstall":
         # Detect the actual target machine, not a profile supplied by a browser.
         profile = selected_profile(component)
@@ -2553,6 +2563,15 @@ def _manage(component, action):
             return "FreeCAD dissocié du Worker (l’application reste installée sur Windows)."
         if component == "opencamlib":
             return uninstall_opencamlib(root)
+        if component == "guard-obico":
+            # Le modèle Obico (AGPL-3.0) n'est pas un composant indépendant : c'est la charge utile de
+            # CE module, téléchargée par son propre installateur à une adresse épinglée, et il n'y a
+            # aucune donnée d'utilisateur dans ce dossier. La désinstallation générique préserve
+            # models/ et laissait donc model.onnx (193 Mo), provenance.json et LICENSE-AGPL-3.0.txt
+            # sur le disque : on retire tout le dossier, poids compris.
+            if root.is_dir():
+                remove_worker_tree(root, components)
+            return "Modèle Obico désinstallé du Worker : venv et poids AGPL-3.0 supprimés."
         if root.is_dir():
             # Models are independent components. Never cascade-delete weights or user data.
             # .alpine-ecartes contient des fichiers écartés d'un checkout : ils peuvent

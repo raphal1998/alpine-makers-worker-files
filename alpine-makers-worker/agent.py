@@ -104,7 +104,7 @@ else:
     import resource_limits
     import worker_scope
 
-AGENT_VERSION = "1.54.3"
+AGENT_VERSION = "1.54.5"
 # Commandes GRBL exécutées hors de la file de leur machine (1.50.34) : un ARRÊT n'attend jamais un homing, un palpage,
 # un lancement en préparation ni un ARRÊT précédent ; l'annulation du jog n'est qu'un octet temps réel.
 EQUIPMENT_URGENT_GRBL = frozenset({"stop", "jog_cancel"})
@@ -500,6 +500,46 @@ def memory_info():
             key, raw = line.split(":", 1); values[key] = int(raw.strip().split()[0]) // 1024
         return {"total_mb": values.get("MemTotal", 0), "free_mb": values.get("MemAvailable", 0)}
     except Exception: return {}
+
+
+def cpu_info():
+    """Return a stable CPU name and topology without changing scheduling semantics.
+
+    ``platform.processor()`` may expose only the raw CPUID string on Windows
+    (for example ``Intel Family 6 Model 183``). Win32_Processor contains the
+    same marketing name that Windows displays in Task Manager. ``cores``
+    deliberately remains the logical processor count: it is already used by
+    resource limits and job sizing. Physical cores are display information.
+    """
+    logical = os.cpu_count() or 1
+    fallback = {"name": platform.processor(), "cores": logical, "logical_cores": logical}
+    if os.name != "nt":
+        return fallback
+    try:
+        result = run([
+            "powershell", "-NoProfile", "-Command",
+            "Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | ConvertTo-Json -Compress",
+        ])
+        if result.returncode:
+            return fallback
+        raw = json.loads(result.stdout)
+        rows = raw if isinstance(raw, list) else [raw]
+        rows = [row for row in rows if isinstance(row, dict)]
+        names = []
+        for row in rows:
+            name = str(row.get("Name") or "").strip()
+            if name and name not in names:
+                names.append(name)
+        physical = sum(max(0, int(row.get("NumberOfCores") or 0)) for row in rows)
+        reported_logical = sum(max(0, int(row.get("NumberOfLogicalProcessors") or 0)) for row in rows)
+        if reported_logical:
+            logical = reported_logical
+        value = {"name": " / ".join(names) or fallback["name"], "cores": logical, "logical_cores": logical}
+        if physical:
+            value["physical_cores"] = physical
+        return value
+    except (OSError, subprocess.SubprocessError, TypeError, ValueError, json.JSONDecodeError):
+        return fallback
 
 
 class FireGuardFallback:
@@ -1431,7 +1471,7 @@ class Agent:
         return {"name": self.config.get("name") or socket.gethostname(), "hostname": socket.gethostname(),
                 "os_name": platform.system(), "os_version": platform.version(), "architecture": platform.machine(),
                 "agent_version": AGENT_VERSION, "agent_capabilities": list(AGENT_CAPABILITIES),
-                "cpu": {"name": platform.processor(), "cores": os.cpu_count() or 1, "network": network_info()},
+                "cpu": {**cpu_info(), "network": network_info()},
                 "ram": memory_info(), "disk": {"total_bytes": disk.total, "free_bytes": disk.free},
                 "gpus": gpus, "cuda_version": cuda, "driver_version": gpus[0]["driver_version"] if gpus else "",
                 "gpu_optional": gpu_optional,
